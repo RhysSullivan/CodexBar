@@ -93,6 +93,25 @@ struct ConfigValidationTests {
     }
 
     @Test
+    func `allows VibeProxy fields on Claude and Codex`() {
+        var config = CodexBarConfig.makeDefault()
+        config.setProviderConfig(ProviderConfig(
+            id: .claude,
+            secretKey: "vp-test",
+            enterpriseHost: "https://mac-mini.tail5665af.ts.net:8318"))
+        config.setProviderConfig(ProviderConfig(
+            id: .codex,
+            secretKey: "vp-test",
+            enterpriseHost: "https://mac-mini.tail5665af.ts.net:8318"))
+        let issues = CodexBarConfigValidator.validate(config)
+
+        #expect(!issues.contains(where: { $0.provider == .claude && $0.code == "enterprise_host_unused" }))
+        #expect(!issues.contains(where: { $0.provider == .codex && $0.code == "enterprise_host_unused" }))
+        #expect(!issues.contains(where: { $0.provider == .claude && $0.code == "secret_key_unused" }))
+        #expect(!issues.contains(where: { $0.provider == .codex && $0.code == "secret_key_unused" }))
+    }
+
+    @Test
     func `allows OpenAI API project workspace ID`() {
         var config = CodexBarConfig.makeDefault()
         config.setProviderConfig(ProviderConfig(id: .openai, workspaceID: "proj_abc"))

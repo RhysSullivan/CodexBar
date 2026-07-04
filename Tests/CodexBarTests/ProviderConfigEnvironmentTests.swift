@@ -168,20 +168,33 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test
-    func `applies VibeProxy config overrides`() {
+    func `applies shared VibeProxy config overrides for claude and codex`() {
         let config = ProviderConfig(
-            id: .vibeproxy,
-            apiKey: "vibeproxy-token",
+            id: .claude,
+            apiKey: "claude-admin-token",
+            secretKey: "vibeproxy-token",
             enterpriseHost: "https://mac-mini.tail5665af.ts.net:8318")
-        let env = ProviderConfigEnvironment.applyProviderConfigOverrides(
+        let claudeEnv = ProviderConfigEnvironment.applyProviderConfigOverrides(
             base: [:],
-            provider: .vibeproxy,
+            provider: .claude,
             config: config)
+        let codexEnv = ProviderConfigEnvironment.applyProviderConfigOverrides(
+            base: [:],
+            provider: .codex,
+            config: ProviderConfig(
+                id: .codex,
+                secretKey: "vibeproxy-token",
+                enterpriseHost: "https://mac-mini.tail5665af.ts.net:8318"))
 
-        #expect(env[VibeProxySettingsReader.apiKeyEnvironmentKey] == "vibeproxy-token")
-        #expect(env[VibeProxySettingsReader.baseURLEnvironmentKey] == "https://mac-mini.tail5665af.ts.net:8318")
-        #expect(ProviderTokenResolver.vibeProxyToken(environment: env) == "vibeproxy-token")
-        #expect(VibeProxySettingsReader.baseURL(environment: env)?.host() == "mac-mini.tail5665af.ts.net")
+        #expect(claudeEnv[ClaudeAdminAPISettingsReader.adminAPIKeyEnvironmentKey] == "claude-admin-token")
+        #expect(claudeEnv[VibeProxySettingsReader.apiKeyEnvironmentKey] == "vibeproxy-token")
+        #expect(claudeEnv[VibeProxySettingsReader.baseURLEnvironmentKey] ==
+            "https://mac-mini.tail5665af.ts.net:8318")
+        #expect(codexEnv[VibeProxySettingsReader.apiKeyEnvironmentKey] == "vibeproxy-token")
+        #expect(codexEnv[VibeProxySettingsReader.baseURLEnvironmentKey] ==
+            "https://mac-mini.tail5665af.ts.net:8318")
+        #expect(ProviderTokenResolver.vibeProxyToken(environment: claudeEnv) == "vibeproxy-token")
+        #expect(VibeProxySettingsReader.baseURL(environment: codexEnv)?.host() == "mac-mini.tail5665af.ts.net")
     }
 
     @Test

@@ -64,7 +64,6 @@ enum ProviderImplementationRegistry {
         case .groq: GroqProviderImplementation()
         case .llmproxy: LLMProxyProviderImplementation()
         case .litellm: LiteLLMProviderImplementation()
-        case .vibeproxy: VibeProxyProviderImplementation()
         case .deepgram: DeepgramProviderImplementation()
         case .poe: PoeProviderImplementation()
         case .chutes: ChutesProviderImplementation()

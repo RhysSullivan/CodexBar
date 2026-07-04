@@ -38,9 +38,9 @@ struct ClaudeWebFetchDeadlineTests {
 
         #expect(!planningProbe.wasInvoked)
         #expect(result.strategyID == "claude.cli")
-        #expect(outcome.attempts.map(\.strategyID) == ["claude.web", "claude.cli"])
-        #expect(outcome.attempts.map(\.wasAvailable) == [true, true])
-        #expect(outcome.attempts.first?.errorDescription?.contains("Claude web usage fetch timed out") == true)
+        #expect(outcome.attempts.map(\.strategyID) == ["claude.vibeproxy", "claude.web", "claude.cli"])
+        #expect(outcome.attempts.map(\.wasAvailable) == [false, true, true])
+        #expect(outcome.attempts[1].errorDescription?.contains("Claude web usage fetch timed out") == true)
     }
 
     @Test
@@ -82,7 +82,7 @@ struct ClaudeWebFetchDeadlineTests {
         let result = try outcome.result.get()
 
         #expect(result.strategyID == "claude.cli")
-        #expect(outcome.attempts.map(\.strategyID) == ["claude.oauth", "claude.cli"])
+        #expect(outcome.attempts.map(\.strategyID) == ["claude.vibeproxy", "claude.oauth", "claude.cli"])
         #expect(!planningProbe.wasInvoked)
     }
 
@@ -143,7 +143,7 @@ struct ClaudeWebFetchDeadlineTests {
         case let .failure(error):
             #expect(error is CancellationError)
         }
-        #expect(outcome.attempts.map(\.strategyID) == ["claude.oauth", "claude.cli"])
+        #expect(outcome.attempts.map(\.strategyID) == ["claude.vibeproxy", "claude.oauth", "claude.cli"])
         #expect(webFetchProbe.invocationCount == 0)
     }
 

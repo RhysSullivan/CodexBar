@@ -43,18 +43,26 @@ public enum ClaudeProviderDescriptor {
     }
 
     private static func resolveStrategies(context: ProviderFetchContext) async -> [any ProviderFetchStrategy] {
-        if context.sourceMode == .api || self.hasAutoAdminAPIKey(context: context) {
+        if context.sourceMode == .api {
             return [ClaudeAdminAPIFetchStrategy()]
         }
+        let vibeProxy = VibeProxyPoolFetchStrategy(
+            id: "claude.vibeproxy",
+            poolProvider: .claude,
+            usageProvider: .claude)
+        if self.hasAutoAdminAPIKey(context: context) {
+            return [vibeProxy, ClaudeAdminAPIFetchStrategy()]
+        }
         if ClaudeAdminAPIFetchStrategy.isSelectedAdminAPIAccount(context: context) {
-            return [ClaudeAdminAPIFetchStrategy()]
+            return context
+                .sourceMode == .auto ? [vibeProxy, ClaudeAdminAPIFetchStrategy()] : [ClaudeAdminAPIFetchStrategy()]
         }
 
         let planningInput = Self.makePlanningInput(context: context)
         let plan = ClaudeSourcePlanner.resolve(input: planningInput)
         let manualCookieHeader = Self.manualCookieHeader(from: context)
 
-        return plan.orderedSteps.map { step in
+        let strategies: [any ProviderFetchStrategy] = plan.orderedSteps.map { step in
             let strategy: any ProviderFetchStrategy = switch step.dataSource {
             case .api:
                 ClaudeAdminAPIFetchStrategy()
@@ -74,6 +82,7 @@ public enum ClaudeProviderDescriptor {
             }
             return ClaudePlannedFetchStrategy(base: strategy, plannedStep: step)
         }
+        return context.sourceMode == .auto ? [vibeProxy] + strategies : strategies
     }
 
     private static func hasAutoAdminAPIKey(context: ProviderFetchContext) -> Bool {

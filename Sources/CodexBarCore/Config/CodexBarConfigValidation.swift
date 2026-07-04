@@ -161,7 +161,7 @@ public enum CodexBarConfigValidator {
                 provider: provider,
                 field: "enterpriseHost",
                 code: "enterprise_host_unused",
-                message: "enterpriseHost is set but only azureopenai, copilot, kimi, " +
+                message: "enterpriseHost is set but only azureopenai, claude, codex, copilot, kimi, " +
                     "llmproxy, and litellm support enterpriseHost."))
         }
 
@@ -180,7 +180,9 @@ public enum CodexBarConfigValidator {
     private static func validateSecretKey(_ entry: ProviderConfig, issues: inout [CodexBarConfigIssue]) {
         guard let secretKey = entry.secretKey,
               !secretKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              entry.id != .bedrock
+              entry.id != .bedrock,
+              entry.id != .claude,
+              entry.id != .codex
         else {
             return
         }
@@ -190,7 +192,7 @@ public enum CodexBarConfigValidator {
             provider: entry.id,
             field: "secretKey",
             code: "secret_key_unused",
-            message: "secretKey is set but only bedrock uses secretKey."))
+            message: "secretKey is set but only bedrock and VibeProxy-backed Claude/Codex use secretKey."))
     }
 
     private static func validateZaiTeamContext(_ entry: ProviderConfig, issues: inout [CodexBarConfigIssue]) {
@@ -233,7 +235,7 @@ public enum CodexBarConfigValidator {
 
     private static func providerSupportsEnterpriseHost(_ provider: UsageProvider) -> Bool {
         switch provider {
-        case .azureopenai, .copilot, .kimi, .llmproxy, .litellm, .vibeproxy:
+        case .azureopenai, .claude, .codex, .copilot, .kimi, .llmproxy, .litellm:
             true
         default:
             false

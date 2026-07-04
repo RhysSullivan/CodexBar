@@ -44,6 +44,10 @@ public enum CodexProviderDescriptor {
         let cli = CodexCLIUsageStrategy()
         let oauth = CodexOAuthFetchStrategy()
         let web = CodexWebDashboardStrategy()
+        let vibeProxy = VibeProxyPoolFetchStrategy(
+            id: "codex.vibeproxy",
+            poolProvider: .codex,
+            usageProvider: .codex)
 
         switch context.runtime {
         case .cli:
@@ -57,7 +61,7 @@ public enum CodexProviderDescriptor {
             case .api:
                 return []
             case .auto:
-                return [oauth, cli]
+                return [vibeProxy, oauth, cli]
             }
         case .app:
             switch context.sourceMode {
@@ -70,7 +74,7 @@ public enum CodexProviderDescriptor {
             case .api:
                 return []
             case .auto:
-                return [oauth, cli]
+                return [vibeProxy, oauth, cli]
             }
         }
     }

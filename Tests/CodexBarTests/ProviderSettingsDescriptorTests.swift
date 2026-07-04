@@ -199,23 +199,30 @@ struct ProviderSettingsDescriptorTests {
     }
 
     @Test
-    func `vibeproxy exposes base url and optional api key fields`() throws {
-        let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-vibeproxy")
-        let context = fixture.settingsContext(provider: .vibeproxy)
+    func `claude and codex expose shared vibeproxy fields`() throws {
+        let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-shared-vibeproxy")
+        let claudeContext = fixture.settingsContext(provider: .claude)
+        let codexContext = fixture.settingsContext(provider: .codex)
 
-        let fields = VibeProxyProviderImplementation().settingsFields(context: context)
-        #expect(fields.map(\.id) == ["vibeproxy-base-url", "vibeproxy-api-key"])
-        let baseURL = try #require(fields.first(where: { $0.id == "vibeproxy-base-url" }))
-        let apiKey = try #require(fields.first(where: { $0.id == "vibeproxy-api-key" }))
+        let claudeFields = ClaudeProviderImplementation().settingsFields(context: claudeContext)
+        let codexFields = CodexProviderImplementation().settingsFields(context: codexContext)
+        #expect(claudeFields.map(\.id).starts(with: ["claude-vibeproxy-base-url", "claude-vibeproxy-api-key"]))
+        #expect(codexFields.map(\.id).starts(with: ["codex-vibeproxy-base-url", "codex-vibeproxy-api-key"]))
+
+        let baseURL = try #require(claudeFields.first(where: { $0.id == "claude-vibeproxy-base-url" }))
+        let apiKey = try #require(codexFields.first(where: { $0.id == "codex-vibeproxy-api-key" }))
 
         baseURL.binding.wrappedValue = "https://mac-mini.tail5665af.ts.net:8318"
         apiKey.binding.wrappedValue = "vp-test"
 
         #expect(fixture.settings.vibeProxyBaseURL == "https://mac-mini.tail5665af.ts.net:8318")
         #expect(fixture.settings.vibeProxyAPIKey == "vp-test")
-        #expect(fixture.settings.providerConfig(for: .vibeproxy)?.sanitizedEnterpriseHost ==
+        #expect(fixture.settings.providerConfig(for: .claude)?.sanitizedEnterpriseHost ==
             "https://mac-mini.tail5665af.ts.net:8318")
-        #expect(fixture.settings.providerConfig(for: .vibeproxy)?.sanitizedAPIKey == "vp-test")
+        #expect(fixture.settings.providerConfig(for: .codex)?.sanitizedEnterpriseHost ==
+            "https://mac-mini.tail5665af.ts.net:8318")
+        #expect(fixture.settings.providerConfig(for: .claude)?.sanitizedSecretKey == "vp-test")
+        #expect(fixture.settings.providerConfig(for: .codex)?.sanitizedSecretKey == "vp-test")
     }
 
     @Test

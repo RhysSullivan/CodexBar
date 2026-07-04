@@ -18,6 +18,8 @@ struct CodexProviderImplementation: ProviderImplementation {
         _ = settings.codexUsageDataSource
         _ = settings.codexCookieSource
         _ = settings.codexCookieHeader
+        _ = settings.vibeProxyBaseURL
+        _ = settings.vibeProxyAPIKey
     }
 
     @MainActor
@@ -177,6 +179,26 @@ struct CodexProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
+            ProviderSettingsFieldDescriptor(
+                id: "codex-vibeproxy-base-url",
+                title: "VibeProxy URL",
+                subtitle: "Optional. Auto uses VibeProxy before direct Codex sources.",
+                kind: .plain,
+                placeholder: "https://mac-mini.tailnet.example:8318",
+                binding: context.stringBinding(\.vibeProxyBaseURL),
+                actions: [],
+                isVisible: nil,
+                onActivate: nil),
+            ProviderSettingsFieldDescriptor(
+                id: "codex-vibeproxy-api-key",
+                title: "VibeProxy API key",
+                subtitle: "Optional. Sent as Bearer auth when your proxy requires it.",
+                kind: .secure,
+                placeholder: "proxy key...",
+                binding: context.stringBinding(\.vibeProxyAPIKey),
+                actions: [],
+                isVisible: nil,
+                onActivate: nil),
             ProviderSettingsFieldDescriptor(
                 id: "codex-cookie-header",
                 title: "",

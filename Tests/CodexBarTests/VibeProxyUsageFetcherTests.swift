@@ -1,82 +1,38 @@
-import CodexBarCore
 import Foundation
 import Testing
+@testable import CodexBarCore
+
+private struct VibeProxyStubClaudeFetcher: ClaudeUsageFetching {
+    func loadLatestUsage(model _: String) async throws -> ClaudeUsageSnapshot {
+        throw ClaudeUsageError.parseFailed("stub")
+    }
+
+    func debugRawProbe(model _: String) async -> String {
+        "stub"
+    }
+
+    func detectVersion() -> String? {
+        nil
+    }
+}
 
 struct VibeProxyUsageFetcherTests {
     @Test
-    func `parses pooled claude and codex usage with minimum pool windows`() throws {
-        let json = """
-        {
-          "now": "2026-07-04T20:34:07Z",
-          "accounts": [
-            {
-              "provider": "claude",
-              "email": "rhys@answeroverflow.com",
-              "tier": "default_claude_max_20x",
-              "ok": true,
-              "stale": false,
-              "fetchedAt": "2026-07-04T20:31:00Z",
-              "lastError": null,
-              "fiveHourUtil": 30,
-              "fiveHourResetsAt": "2026-07-04T23:49:59Z",
-              "sevenDayUtil": 23,
-              "sevenDayResetsAt": "2026-07-11T08:59:59Z",
-              "scoped": [
-                {
-                  "name": "Fable",
-                  "percent": 45,
-                  "resetsAt": "2026-07-11T08:59:59Z"
-                }
-              ]
-            },
-            {
-              "provider": "codex",
-              "email": "rhys@rhyssullivan.com",
-              "tier": "pro",
-              "ok": true,
-              "stale": false,
-              "fetchedAt": "2026-07-04T20:31:02Z",
-              "lastError": null,
-              "fiveHourUtil": 12,
-              "fiveHourResetsAt": "2026-07-05T01:10:00Z",
-              "sevenDayUtil": 40,
-              "sevenDayResetsAt": "2026-07-09T14:00:00Z",
-              "scoped": []
-            },
-            {
-              "provider": "claude",
-              "email": "me@rhys.dev",
-              "tier": "default_claude_max_5x",
-              "ok": true,
-              "stale": false,
-              "fetchedAt": "2026-07-04T20:31:03Z",
-              "lastError": null,
-              "fiveHourUtil": 55,
-              "fiveHourResetsAt": "2026-07-05T00:00:00Z",
-              "sevenDayUtil": 10,
-              "sevenDayResetsAt": "2026-07-08T00:00:00Z",
-              "scoped": []
-            }
-          ]
-        }
-        """
-
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(
-            Data(json.utf8),
-            updatedAt: Date(timeIntervalSince1970: 1))
-        let snapshot = parsed.toUsageSnapshot()
+    func `parses mixed pool and maps claude accounts only`() throws {
+        let parsed = try Self.parse(Self.mixedPoolJSON)
+        let snapshot = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
 
         #expect(parsed.accounts.count == 3)
-        #expect(snapshot.identity?.providerID == .vibeproxy)
-        #expect(snapshot.identity?.accountEmail == "2 Claude · 1 Codex")
+        #expect(snapshot.identity?.providerID == .claude)
+        #expect(snapshot.identity?.accountEmail == "2 accounts pooled")
         #expect(snapshot.identity?.accountOrganization == nil)
-        #expect(snapshot.identity?.loginMethod == "tailnet")
+        #expect(snapshot.identity?.loginMethod == "vibeproxy")
         #expect(snapshot.dataConfidence == .exact)
 
         let primary = try #require(snapshot.primary)
-        #expect(primary.usedPercent == 12)
+        #expect(primary.usedPercent == 30)
         #expect(primary.windowMinutes == 300)
-        #expect(primary.resetsAt == Self.date("2026-07-05T01:10:00Z"))
+        #expect(primary.resetsAt == Self.date("2026-07-04T23:49:59Z"))
 
         let secondary = try #require(snapshot.secondary)
         #expect(secondary.usedPercent == 10)
@@ -84,10 +40,8 @@ struct VibeProxyUsageFetcherTests {
         #expect(secondary.resetsAt == Self.date("2026-07-08T00:00:00Z"))
 
         let extra = try #require(snapshot.extraRateWindows)
-        #expect(extra.count == 7)
+        #expect(extra.count == 5)
         #expect(Set(extra.map(\.title)) == Set([
-            "rhys@rhyssullivan.com 5h",
-            "rhys@rhyssullivan.com 7d",
             "me@rhys.dev 5h",
             "me@rhys.dev 7d",
             "rhys@answeroverflow.com 5h",
@@ -97,7 +51,28 @@ struct VibeProxyUsageFetcherTests {
     }
 
     @Test
-    func `legacy response defaults provider and stale fields`() throws {
+    func `parses mixed pool and maps codex accounts only`() throws {
+        let parsed = try Self.parse(Self.mixedPoolJSON)
+        let snapshot = parsed.toUsageSnapshot(for: .codex, providerID: .codex)
+
+        #expect(snapshot.identity?.providerID == .codex)
+        #expect(snapshot.identity?.accountEmail == "1 account pooled")
+        #expect(snapshot.identity?.accountOrganization == nil)
+        #expect(snapshot.identity?.loginMethod == "vibeproxy")
+        #expect(snapshot.dataConfidence == .exact)
+
+        #expect(snapshot.primary?.usedPercent == 12)
+        #expect(snapshot.primary?.resetsAt == Self.date("2026-07-05T01:10:00Z"))
+        #expect(snapshot.secondary?.usedPercent == 40)
+        #expect(snapshot.secondary?.resetsAt == Self.date("2026-07-09T14:00:00Z"))
+        #expect(snapshot.extraRateWindows?.map(\.title) == [
+            "rhys@rhyssullivan.com 5h",
+            "rhys@rhyssullivan.com 7d",
+        ])
+    }
+
+    @Test
+    func `legacy response defaults provider and stale fields to claude`() throws {
         let json = """
         {
           "now": "2026-07-04T20:34:07Z",
@@ -123,9 +98,7 @@ struct VibeProxyUsageFetcherTests {
         }
         """
 
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(
-            Data(json.utf8),
-            updatedAt: Date(timeIntervalSince1970: 1))
+        let parsed = try Self.parse(json)
 
         #expect(parsed.accounts[0].provider == .claude)
         #expect(parsed.accounts[0].stale == false)
@@ -133,15 +106,20 @@ struct VibeProxyUsageFetcherTests {
         #expect(parsed.accounts[1].provider == .claude)
         #expect(parsed.accounts[1].stale == false)
 
-        let snapshot = parsed.toUsageSnapshot()
-        #expect(snapshot.primary?.usedPercent == 51)
-        #expect(snapshot.identity?.accountEmail == "2 Claude")
-        #expect(snapshot.identity?.accountOrganization == "1 unavailable")
-        #expect(snapshot.dataConfidence == .estimated)
+        let claude = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
+        #expect(claude.primary?.usedPercent == 51)
+        #expect(claude.identity?.accountEmail == "2 accounts pooled")
+        #expect(claude.identity?.accountOrganization == "1 unavailable")
+        #expect(claude.dataConfidence == .estimated)
+
+        let codex = parsed.toUsageSnapshot(for: .codex, providerID: .codex)
+        #expect(codex.primary == nil)
+        #expect(codex.identity?.accountEmail == "0 accounts pooled")
+        #expect(codex.dataConfidence == .unknown)
     }
 
     @Test
-    func `malformed account entries are dropped without losing the pool`() throws {
+    func `malformed account entries are dropped without losing good accounts`() throws {
         let json = """
         {
           "now": "2026-07-04T20:34:07Z",
@@ -178,17 +156,17 @@ struct VibeProxyUsageFetcherTests {
         }
         """
 
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
-        let snapshot = parsed.toUsageSnapshot()
+        let parsed = try Self.parse(json)
+        let claude = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
+        let codex = parsed.toUsageSnapshot(for: .codex, providerID: .codex)
 
         #expect(parsed.accounts.map(\.email) == ["good-claude@example.com", "good-codex@example.com"])
-        #expect(snapshot.identity?.accountEmail == "1 Claude · 1 Codex")
-        #expect(snapshot.primary?.usedPercent == 12)
-        #expect(snapshot.secondary?.usedPercent == 20)
+        #expect(claude.primary?.usedPercent == 35)
+        #expect(codex.primary?.usedPercent == 12)
     }
 
     @Test
-    func `all failed accounts produce unavailable snapshot`() throws {
+    func `all failed accounts produce per provider unavailable snapshots`() throws {
         let json = """
         {
           "now": "2026-07-04T20:34:07Z",
@@ -213,15 +191,19 @@ struct VibeProxyUsageFetcherTests {
         }
         """
 
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
-        let snapshot = parsed.toUsageSnapshot()
-
-        #expect(snapshot.primary == nil)
-        #expect(snapshot.secondary == nil)
-        #expect(snapshot.extraRateWindows == nil)
-        #expect(snapshot.identity?.accountEmail == "1 Claude · 1 Codex")
-        #expect(snapshot.identity?.accountOrganization == "2 unavailable")
-        #expect(snapshot.dataConfidence == .unknown)
+        let parsed = try Self.parse(json)
+        for (provider, providerID) in [
+            (VibeProxyUsageSnapshot.Account.Provider.claude, UsageProvider.claude),
+            (.codex, .codex),
+        ] {
+            let snapshot = parsed.toUsageSnapshot(for: provider, providerID: providerID)
+            #expect(snapshot.primary == nil)
+            #expect(snapshot.secondary == nil)
+            #expect(snapshot.extraRateWindows == nil)
+            #expect(snapshot.identity?.accountEmail == "1 account pooled")
+            #expect(snapshot.identity?.accountOrganization == "1 unavailable")
+            #expect(snapshot.dataConfidence == .unknown)
+        }
     }
 
     @Test
@@ -259,15 +241,17 @@ struct VibeProxyUsageFetcherTests {
         }
         """
 
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
-        let snapshot = parsed.toUsageSnapshot()
+        let parsed = try Self.parse(json)
+        let claude = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
+        let codex = parsed.toUsageSnapshot(for: .codex, providerID: .codex)
 
-        #expect(snapshot.primary?.usedPercent == 42)
-        #expect(snapshot.secondary?.usedPercent == 44)
-        #expect(snapshot.identity?.accountEmail == "1 Claude · 1 Codex")
-        #expect(snapshot.identity?.accountOrganization == "1 unavailable")
-        #expect(snapshot.dataConfidence == .estimated)
-        #expect(snapshot.extraRateWindows?.map(\.title) == ["ok@example.com 5h", "ok@example.com 7d"])
+        #expect(claude.primary == nil)
+        #expect(claude.secondary == nil)
+        #expect(claude.extraRateWindows == nil)
+        #expect(claude.identity?.accountEmail == "1 account pooled")
+        #expect(claude.identity?.accountOrganization == "1 unavailable")
+        #expect(claude.dataConfidence == .unknown)
+        #expect(codex.extraRateWindows?.map(\.title) == ["ok@example.com 5h", "ok@example.com 7d"])
     }
 
     @Test
@@ -294,8 +278,8 @@ struct VibeProxyUsageFetcherTests {
         }
         """
 
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
-        let snapshot = parsed.toUsageSnapshot()
+        let parsed = try Self.parse(json)
+        let snapshot = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
 
         #expect(snapshot.primary?.usedPercent == 70)
         #expect(snapshot.secondary?.usedPercent == 80)
@@ -336,7 +320,7 @@ struct VibeProxyUsageFetcherTests {
         let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(
             Data(json.utf8),
             updatedAt: Date(timeIntervalSince1970: 123))
-        let snapshot = parsed.toUsageSnapshot()
+        let snapshot = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
         let extra = try #require(snapshot.extraRateWindows)
 
         let fable = try #require(extra.first { $0.title == "scope@example.com · Fable" })
@@ -370,8 +354,8 @@ struct VibeProxyUsageFetcherTests {
         }
         """
 
-        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
-        let snapshot = parsed.toUsageSnapshot()
+        let parsed = try Self.parse(json)
+        let snapshot = parsed.toUsageSnapshot(for: .claude, providerID: .claude)
         let extra = try #require(snapshot.extraRateWindows)
 
         #expect(snapshot.primary == nil)
@@ -443,7 +427,7 @@ struct VibeProxyUsageFetcherTests {
             baseURL: baseURL,
             transport: transport)
 
-        #expect(parsed.toUsageSnapshot(loginMethod: "api").identity?.loginMethod == "api")
+        #expect(parsed.toUsageSnapshot(for: .codex, providerID: .codex).identity?.loginMethod == "vibeproxy")
         let requests = await transport.requests()
         #expect(requests.count == 1)
     }
@@ -459,6 +443,122 @@ struct VibeProxyUsageFetcherTests {
         #expect(VibeProxySettingsReader.baseURL(environment: [
             "VIBEPROXY_BASE_URL": "http://proxy.example.com",
         ]) == nil)
+    }
+
+    @Test
+    func `vibeproxy strategy availability depends on base url`() async {
+        let strategy = VibeProxyPoolFetchStrategy(
+            id: "claude.vibeproxy",
+            poolProvider: .claude,
+            usageProvider: .claude)
+
+        #expect(await strategy.isAvailable(Self.makeContext(env: [:])) == false)
+        #expect(await strategy.isAvailable(Self.makeContext(env: [
+            VibeProxySettingsReader.baseURLEnvironmentKey: "https://mac-mini.tail5665af.ts.net:8318",
+        ])))
+    }
+
+    @Test
+    func `vibeproxy strategy maps filtered usage with source label`() async throws {
+        let strategy = VibeProxyPoolFetchStrategy(
+            id: "codex.vibeproxy",
+            poolProvider: .codex,
+            usageProvider: .codex,
+            usageFetcher: { apiKey, baseURL in
+                #expect(apiKey == "vp-test")
+                #expect(baseURL.absoluteString == "https://mac-mini.tail5665af.ts.net:8318")
+                return try Self.parse(Self.mixedPoolJSON)
+            })
+        let context = Self.makeContext(env: [
+            VibeProxySettingsReader.baseURLEnvironmentKey: "https://mac-mini.tail5665af.ts.net:8318",
+            VibeProxySettingsReader.apiKeyEnvironmentKey: "vp-test",
+        ])
+
+        let result = try await strategy.fetch(context)
+
+        #expect(result.strategyID == "codex.vibeproxy")
+        #expect(result.sourceLabel == "vibeproxy")
+        #expect(result.usage.identity?.providerID == .codex)
+        #expect(result.usage.identity?.accountEmail == "1 account pooled")
+        #expect(result.usage.primary?.usedPercent == 12)
+    }
+
+    private static let mixedPoolJSON = """
+    {
+      "now": "2026-07-04T20:34:07Z",
+      "accounts": [
+        {
+          "provider": "claude",
+          "email": "rhys@answeroverflow.com",
+          "tier": "default_claude_max_20x",
+          "ok": true,
+          "stale": false,
+          "fetchedAt": "2026-07-04T20:31:00Z",
+          "lastError": null,
+          "fiveHourUtil": 30,
+          "fiveHourResetsAt": "2026-07-04T23:49:59Z",
+          "sevenDayUtil": 23,
+          "sevenDayResetsAt": "2026-07-11T08:59:59Z",
+          "scoped": [
+            {
+              "name": "Fable",
+              "percent": 45,
+              "resetsAt": "2026-07-11T08:59:59Z"
+            }
+          ]
+        },
+        {
+          "provider": "codex",
+          "email": "rhys@rhyssullivan.com",
+          "tier": "pro",
+          "ok": true,
+          "stale": false,
+          "fetchedAt": "2026-07-04T20:31:02Z",
+          "lastError": null,
+          "fiveHourUtil": 12,
+          "fiveHourResetsAt": "2026-07-05T01:10:00Z",
+          "sevenDayUtil": 40,
+          "sevenDayResetsAt": "2026-07-09T14:00:00Z",
+          "scoped": []
+        },
+        {
+          "provider": "claude",
+          "email": "me@rhys.dev",
+          "tier": "default_claude_max_5x",
+          "ok": true,
+          "stale": false,
+          "fetchedAt": "2026-07-04T20:31:03Z",
+          "lastError": null,
+          "fiveHourUtil": 55,
+          "fiveHourResetsAt": "2026-07-05T00:00:00Z",
+          "sevenDayUtil": 10,
+          "sevenDayResetsAt": "2026-07-08T00:00:00Z",
+          "scoped": []
+        }
+      ]
+    }
+    """
+
+    private static func parse(_ json: String) throws -> VibeProxyUsageSnapshot {
+        try VibeProxyUsageFetcher._parseSnapshotForTesting(
+            Data(json.utf8),
+            updatedAt: Date(timeIntervalSince1970: 1))
+    }
+
+    private static func makeContext(env: [String: String]) -> ProviderFetchContext {
+        let browserDetection = BrowserDetection(cacheTTL: 0)
+        return ProviderFetchContext(
+            runtime: .app,
+            sourceMode: .auto,
+            includeCredits: false,
+            webTimeout: 1,
+            webDebugDumpHTML: false,
+            verbose: false,
+            env: env,
+            settings: nil,
+            fetcher: UsageFetcher(environment: env),
+            claudeFetcher: VibeProxyStubClaudeFetcher(),
+            browserDetection: browserDetection)
     }
 
     private static func date(_ raw: String) -> Date {

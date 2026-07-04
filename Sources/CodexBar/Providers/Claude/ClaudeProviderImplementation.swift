@@ -25,6 +25,8 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         _ = settings.claudeOAuthKeychainPromptMode
         _ = settings.claudeOAuthKeychainReadStrategy
         _ = settings.claudeWebExtrasEnabled
+        _ = settings.vibeProxyBaseURL
+        _ = settings.vibeProxyAPIKey
     }
 
     @MainActor
@@ -189,6 +191,26 @@ struct ClaudeProviderImplementation: ProviderImplementation {
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
         [
+            ProviderSettingsFieldDescriptor(
+                id: "claude-vibeproxy-base-url",
+                title: "VibeProxy URL",
+                subtitle: "Optional. Auto uses VibeProxy before direct Claude sources.",
+                kind: .plain,
+                placeholder: "https://mac-mini.tailnet.example:8318",
+                binding: context.stringBinding(\.vibeProxyBaseURL),
+                actions: [],
+                isVisible: nil,
+                onActivate: nil),
+            ProviderSettingsFieldDescriptor(
+                id: "claude-vibeproxy-api-key",
+                title: "VibeProxy API key",
+                subtitle: "Optional. Sent as Bearer auth when your proxy requires it.",
+                kind: .secure,
+                placeholder: "proxy key...",
+                binding: context.stringBinding(\.vibeProxyAPIKey),
+                actions: [],
+                isVisible: nil,
+                onActivate: nil),
             ProviderSettingsFieldDescriptor(
                 id: "claude-admin-api-key",
                 title: "Admin API key",

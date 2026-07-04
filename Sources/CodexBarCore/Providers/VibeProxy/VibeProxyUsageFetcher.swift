@@ -58,15 +58,20 @@ public struct VibeProxyUsageSnapshot: Codable, Sendable, Equatable {
         public let resetsAt: Date?
     }
 
-    public func toUsageSnapshot(loginMethod: String = "tailnet") -> UsageSnapshot {
-        let usableAccounts = self.accounts.filter { $0.ok && $0.hasUsageData }
+    public func toUsageSnapshot(
+        for provider: Account.Provider,
+        providerID: UsageProvider,
+        loginMethod: String = "vibeproxy") -> UsageSnapshot
+    {
+        let providerAccounts = self.accounts.filter { $0.provider == provider }
+        let usableAccounts = providerAccounts.filter { $0.ok && $0.hasUsageData }
         let primaryAccount = Self.minimumAccount(usableAccounts, value: \.fiveHourUtil)
         let secondaryAccount = Self.minimumAccount(usableAccounts, value: \.sevenDayUtil)
-        let unavailableCount = self.accounts.count(where: { !$0.ok })
-        let staleCount = self.accounts.count(where: \.stale)
+        let unavailableCount = providerAccounts.count(where: { !$0.ok })
+        let staleCount = providerAccounts.count(where: \.stale)
 
         // The proxy fails over across pooled accounts, so the lowest utilization is the effective
-        // headroom users experience. Hotter per-account pressure remains visible in extra windows.
+        // provider headroom users experience. Hotter per-account pressure remains visible in extra windows.
         let primary = primaryAccount.flatMap { account in
             account.fiveHourUtil.map {
                 RateWindow(
@@ -93,8 +98,8 @@ public struct VibeProxyUsageSnapshot: Codable, Sendable, Equatable {
             extraRateWindows: Self.extraRateWindows(from: usableAccounts),
             updatedAt: self.updatedAt,
             identity: ProviderIdentitySnapshot(
-                providerID: .vibeproxy,
-                accountEmail: Self.accountSummary(from: self.accounts),
+                providerID: providerID,
+                accountEmail: Self.accountSummary(count: providerAccounts.count),
                 accountOrganization: Self.organizationSummary(
                     unavailableCount: unavailableCount,
                     staleCount: staleCount),
@@ -164,17 +169,8 @@ public struct VibeProxyUsageSnapshot: Codable, Sendable, Equatable {
         return windows
     }
 
-    private static func accountSummary(from accounts: [Account]) -> String {
-        let claudeCount = accounts.count(where: { $0.provider == .claude })
-        let codexCount = accounts.count(where: { $0.provider == .codex })
-        var pieces: [String] = []
-        if claudeCount > 0 {
-            pieces.append("\(claudeCount) Claude")
-        }
-        if codexCount > 0 {
-            pieces.append("\(codexCount) Codex")
-        }
-        return pieces.isEmpty ? "No pooled accounts" : pieces.joined(separator: " · ")
+    private static func accountSummary(count: Int) -> String {
+        count == 1 ? "1 account pooled" : "\(count) accounts pooled"
     }
 
     private static func organizationSummary(unavailableCount: Int, staleCount: Int) -> String? {
@@ -427,5 +423,53 @@ public struct VibeProxyUsageFetcher: Sendable {
         String(bytes: data.prefix(500), encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             ?? ""
+    }
+}
+
+struct VibeProxyPoolFetchStrategy: ProviderFetchStrategy {
+    let id: String
+    let kind: ProviderFetchKind = .apiToken
+    private let poolProvider: VibeProxyUsageSnapshot.Account.Provider
+    private let usageProvider: UsageProvider
+    private let usageFetcher: @Sendable (String?, URL) async throws -> VibeProxyUsageSnapshot
+
+    init(
+        id: String,
+        poolProvider: VibeProxyUsageSnapshot.Account.Provider,
+        usageProvider: UsageProvider,
+        usageFetcher: @escaping @Sendable (String?, URL) async throws -> VibeProxyUsageSnapshot = Self
+            .defaultFetchUsage)
+    {
+        self.id = id
+        self.poolProvider = poolProvider
+        self.usageProvider = usageProvider
+        self.usageFetcher = usageFetcher
+    }
+
+    private static func defaultFetchUsage(apiKey: String?, baseURL: URL) async throws -> VibeProxyUsageSnapshot {
+        try await VibeProxyUsageFetcher.fetchUsage(apiKey: apiKey, baseURL: baseURL)
+    }
+
+    func isAvailable(_ context: ProviderFetchContext) async -> Bool {
+        VibeProxySettingsReader.baseURL(environment: context.env) != nil
+    }
+
+    func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
+        guard let baseURL = VibeProxySettingsReader.baseURL(environment: context.env) else {
+            throw VibeProxyUsageError.missingBaseURL
+        }
+        let snapshot = try await self.usageFetcher(
+            ProviderTokenResolver.vibeProxyToken(environment: context.env),
+            baseURL)
+        return self.makeResult(
+            usage: snapshot.toUsageSnapshot(
+                for: self.poolProvider,
+                providerID: self.usageProvider,
+                loginMethod: "vibeproxy"),
+            sourceLabel: "vibeproxy")
+    }
+
+    func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
+        context.sourceMode == .auto && !(error is CancellationError)
     }
 }

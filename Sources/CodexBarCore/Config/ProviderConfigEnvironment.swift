@@ -68,7 +68,7 @@ public enum ProviderConfigEnvironment {
             LLMProxySettingsReader.baseURLEnvironmentKey
         case .litellm:
             LiteLLMSettingsReader.baseURLEnvironmentKey
-        case .vibeproxy:
+        case .claude, .codex:
             VibeProxySettingsReader.baseURLEnvironmentKey
         default:
             nil
@@ -91,8 +91,10 @@ public enum ProviderConfigEnvironment {
             self.applyBedrockOverrides(base: base, config: config)
         case .deepgram:
             self.applyDeepgramOverrides(base: base, config: config)
-        case .llmproxy, .litellm, .vibeproxy:
+        case .llmproxy, .litellm:
             self.applyAPIKeyAndBaseURLOverrides(base: base, provider: provider, config: config)
+        case .claude, .codex:
+            self.applyVibeProxySharedOverrides(base: base, provider: provider, config: config)
         case .azureopenai:
             self.applyAzureOpenAIOverrides(base: base, config: config)
         case .kimi:
@@ -142,7 +144,7 @@ public enum ProviderConfigEnvironment {
             GroqSettingsReader.apiKeyEnvironmentKey
         case .llmproxy:
             LLMProxySettingsReader.apiKeyEnvironmentKey
-        case .chutes, .poe, .litellm, .vibeproxy:
+        case .chutes, .poe, .litellm:
             self.additionalAPIKeyEnvironmentKey(for: provider)
         default:
             nil
@@ -157,8 +159,6 @@ public enum ProviderConfigEnvironment {
             PoeSettingsReader.apiKeyEnvironmentKey
         case .litellm:
             LiteLLMSettingsReader.apiKeyEnvironmentKey
-        case .vibeproxy:
-            VibeProxySettingsReader.apiKeyEnvironmentKey
         default:
             nil
         }
@@ -270,6 +270,24 @@ public enum ProviderConfigEnvironment {
            let key = self.baseURLEnvironmentKey(for: provider)
         {
             env[key] = baseURL
+        }
+        return env
+    }
+
+    private static func applyVibeProxySharedOverrides(
+        base: [String: String],
+        provider: UsageProvider,
+        config: ProviderConfig?) -> [String: String]
+    {
+        var env = base
+        if provider == .claude, let apiKey = config?.sanitizedAPIKey {
+            env[ClaudeAdminAPISettingsReader.adminAPIKeyEnvironmentKey] = apiKey
+        }
+        if let baseURL = config?.sanitizedEnterpriseHost {
+            env[VibeProxySettingsReader.baseURLEnvironmentKey] = baseURL
+        }
+        if let apiKey = config?.sanitizedSecretKey {
+            env[VibeProxySettingsReader.apiKeyEnvironmentKey] = apiKey
         }
         return env
     }
