@@ -483,6 +483,56 @@ struct VibeProxyUsageFetcherTests {
         #expect(result.usage.primary?.usedPercent == 12)
     }
 
+    @Test
+    func `codex vibeproxy empty provider falls through in auto pipeline`() async throws {
+        let vibeproxy = VibeProxyPoolFetchStrategy(
+            id: "codex.vibeproxy",
+            poolProvider: .codex,
+            usageProvider: .codex,
+            usageFetcher: { _, _ in try Self.parse(Self.claudeOnlyPoolJSON) })
+        let fallback = VibeProxyFallbackSuccessStrategy(
+            id: "codex.stub-next",
+            providerID: .codex,
+            accountEmail: "direct-codex@example.com")
+        let pipeline = ProviderFetchPipeline { _ in [vibeproxy, fallback] }
+        let context = Self.makeContext(env: [
+            VibeProxySettingsReader.baseURLEnvironmentKey: "https://mac-mini.tail5665af.ts.net:8318",
+        ])
+
+        let outcome = await pipeline.fetch(context: context, provider: .codex)
+        let result = try outcome.result.get()
+
+        #expect(result.strategyID == "codex.stub-next")
+        #expect(result.usage.identity?.accountEmail == "direct-codex@example.com")
+        #expect(outcome.attempts.map(\.strategyID) == ["codex.vibeproxy", "codex.stub-next"])
+        #expect(outcome.attempts.first?.errorDescription?.contains("no pooled codex accounts") == true)
+    }
+
+    @Test
+    func `vibeproxy fetch errors fall through in auto pipeline`() async throws {
+        let vibeproxy = VibeProxyPoolFetchStrategy(
+            id: "claude.vibeproxy",
+            poolProvider: .claude,
+            usageProvider: .claude,
+            usageFetcher: { _, _ in throw VibeProxyUsageError.parseFailed("bad pool payload") })
+        let fallback = VibeProxyFallbackSuccessStrategy(
+            id: "claude.stub-next",
+            providerID: .claude,
+            accountEmail: "direct-claude@example.com")
+        let pipeline = ProviderFetchPipeline { _ in [vibeproxy, fallback] }
+        let context = Self.makeContext(env: [
+            VibeProxySettingsReader.baseURLEnvironmentKey: "https://mac-mini.tail5665af.ts.net:8318",
+        ])
+
+        let outcome = await pipeline.fetch(context: context, provider: .claude)
+        let result = try outcome.result.get()
+
+        #expect(result.strategyID == "claude.stub-next")
+        #expect(result.usage.identity?.accountEmail == "direct-claude@example.com")
+        #expect(outcome.attempts.map(\.strategyID) == ["claude.vibeproxy", "claude.stub-next"])
+        #expect(outcome.attempts.first?.errorDescription?.contains("bad pool payload") == true)
+    }
+
     private static let mixedPoolJSON = """
     {
       "now": "2026-07-04T20:34:07Z",
@@ -539,6 +589,28 @@ struct VibeProxyUsageFetcherTests {
     }
     """
 
+    private static let claudeOnlyPoolJSON = """
+    {
+      "now": "2026-07-04T20:34:07Z",
+      "accounts": [
+        {
+          "provider": "claude",
+          "email": "claude@example.com",
+          "tier": "default_claude_pro",
+          "ok": true,
+          "stale": false,
+          "fetchedAt": "2026-07-04T20:31:00Z",
+          "lastError": null,
+          "fiveHourUtil": 30,
+          "fiveHourResetsAt": "2026-07-04T23:49:59Z",
+          "sevenDayUtil": 23,
+          "sevenDayResetsAt": "2026-07-11T08:59:59Z",
+          "scoped": []
+        }
+      ]
+    }
+    """
+
     private static func parse(_ json: String) throws -> VibeProxyUsageSnapshot {
         try VibeProxyUsageFetcher._parseSnapshotForTesting(
             Data(json.utf8),
@@ -564,5 +636,35 @@ struct VibeProxyUsageFetcherTests {
     private static func date(_ raw: String) -> Date {
         let formatter = ISO8601DateFormatter()
         return formatter.date(from: raw) ?? Date(timeIntervalSince1970: -1)
+    }
+}
+
+private struct VibeProxyFallbackSuccessStrategy: ProviderFetchStrategy {
+    let id: String
+    let kind: ProviderFetchKind = .cli
+    let providerID: UsageProvider
+    let accountEmail: String
+
+    func isAvailable(_: ProviderFetchContext) async -> Bool {
+        true
+    }
+
+    func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
+        self.makeResult(
+            usage: UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                updatedAt: Date(timeIntervalSince1970: 42),
+                identity: ProviderIdentitySnapshot(
+                    providerID: self.providerID,
+                    accountEmail: self.accountEmail,
+                    accountOrganization: nil,
+                    loginMethod: "stub"),
+                dataConfidence: .exact),
+            sourceLabel: "stub")
+    }
+
+    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
+        false
     }
 }

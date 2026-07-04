@@ -6,9 +6,22 @@ public struct CodexBarConfig: Codable, Sendable {
     public var version: Int
     public var providers: [ProviderConfig]
 
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case providers
+    }
+
     public init(version: Int = Self.currentVersion, providers: [ProviderConfig]) {
         self.version = version
         self.providers = providers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
+        self.providers = try container
+            .decodeIfPresent([LenientProviderConfig].self, forKey: .providers)?
+            .compactMap(\.value) ?? []
     }
 
     public static func makeDefault(
@@ -90,6 +103,24 @@ public struct CodexBarConfig: Codable, Sendable {
         } else {
             self.providers.append(config)
         }
+    }
+}
+
+private struct LenientProviderConfig: Decodable {
+    let value: ProviderConfig?
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawID = try container.decode(String.self, forKey: .id)
+        guard UsageProvider(rawValue: rawID) != nil else {
+            self.value = nil
+            return
+        }
+        self.value = try ProviderConfig(from: decoder)
     }
 }
 

@@ -6,6 +6,7 @@ import FoundationNetworking
 public enum VibeProxyUsageError: LocalizedError, Sendable {
     case missingBaseURL
     case invalidURL
+    case noPooledAccounts(UsageProvider)
     case apiError(String)
     case parseFailed(String)
 
@@ -15,6 +16,8 @@ public enum VibeProxyUsageError: LocalizedError, Sendable {
             "Missing VibeProxy base URL. Set enterpriseHost in ~/.codexbar/config.json or VIBEPROXY_BASE_URL."
         case .invalidURL:
             "VibeProxy URL is invalid."
+        case let .noPooledAccounts(provider):
+            "VibeProxy returned no pooled \(provider.rawValue) accounts."
         case let .apiError(message):
             "VibeProxy API error: \(message)"
         case let .parseFailed(message):
@@ -461,6 +464,9 @@ struct VibeProxyPoolFetchStrategy: ProviderFetchStrategy {
         let snapshot = try await self.usageFetcher(
             ProviderTokenResolver.vibeProxyToken(environment: context.env),
             baseURL)
+        guard snapshot.accounts.contains(where: { $0.provider == self.poolProvider }) else {
+            throw VibeProxyUsageError.noPooledAccounts(self.usageProvider)
+        }
         return self.makeResult(
             usage: snapshot.toUsageSnapshot(
                 for: self.poolProvider,
