@@ -117,6 +117,10 @@ public enum ProviderTokenResolver {
         self.liteLLMResolution(environment: environment)?.token
     }
 
+    public static func vibeProxyToken(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        self.vibeProxyResolution(environment: environment)?.token
+    }
+
     public static func perplexitySessionToken(
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
@@ -362,6 +366,12 @@ public enum ProviderTokenResolver {
         environment: [String: String] = ProcessInfo.processInfo.environment) -> ProviderTokenResolution?
     {
         self.resolveEnv(LiteLLMSettingsReader.apiKey(environment: environment))
+    }
+
+    public static func vibeProxyResolution(
+        environment: [String: String] = ProcessInfo.processInfo.environment) -> ProviderTokenResolution?
+    {
+        self.resolveEnv(VibeProxySettingsReader.apiKey(environment: environment))
     }
 
     public enum DeepgramCredentialKind: Sendable {

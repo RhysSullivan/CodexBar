@@ -104,6 +104,7 @@ enum ProviderChoice: String, AppEnum {
         case .groq: return nil // Groq not yet supported in widgets
         case .llmproxy: return nil // LLM Proxy not yet supported in widgets
         case .litellm: return nil // LiteLLM not yet supported in widgets
+        case .vibeproxy: return nil // VibeProxy not yet supported in widgets
         case .deepgram: return nil // Deepgram not yet supported in widgets
         case .poe: return nil // Poe not yet supported in widgets
         case .chutes: return nil // Chutes not yet supported in widgets

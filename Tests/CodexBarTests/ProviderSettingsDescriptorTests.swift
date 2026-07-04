@@ -199,6 +199,26 @@ struct ProviderSettingsDescriptorTests {
     }
 
     @Test
+    func `vibeproxy exposes base url and optional api key fields`() throws {
+        let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-vibeproxy")
+        let context = fixture.settingsContext(provider: .vibeproxy)
+
+        let fields = VibeProxyProviderImplementation().settingsFields(context: context)
+        #expect(fields.map(\.id) == ["vibeproxy-base-url", "vibeproxy-api-key"])
+        let baseURL = try #require(fields.first(where: { $0.id == "vibeproxy-base-url" }))
+        let apiKey = try #require(fields.first(where: { $0.id == "vibeproxy-api-key" }))
+
+        baseURL.binding.wrappedValue = "https://mac-mini.tail5665af.ts.net:8318"
+        apiKey.binding.wrappedValue = "vp-test"
+
+        #expect(fixture.settings.vibeProxyBaseURL == "https://mac-mini.tail5665af.ts.net:8318")
+        #expect(fixture.settings.vibeProxyAPIKey == "vp-test")
+        #expect(fixture.settings.providerConfig(for: .vibeproxy)?.sanitizedEnterpriseHost ==
+            "https://mac-mini.tail5665af.ts.net:8318")
+        #expect(fixture.settings.providerConfig(for: .vibeproxy)?.sanitizedAPIKey == "vp-test")
+    }
+
+    @Test
     func `copilot manual cookie field is labelled and refreshable`() throws {
         let fixture = try self.makeSettingsFixture(suite: "ProviderSettingsDescriptorTests-copilot-budget-field")
         fixture.settings.copilotBudgetExtrasEnabled = true

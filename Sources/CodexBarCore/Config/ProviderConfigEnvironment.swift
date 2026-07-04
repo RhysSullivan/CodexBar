@@ -68,6 +68,8 @@ public enum ProviderConfigEnvironment {
             LLMProxySettingsReader.baseURLEnvironmentKey
         case .litellm:
             LiteLLMSettingsReader.baseURLEnvironmentKey
+        case .vibeproxy:
+            VibeProxySettingsReader.baseURLEnvironmentKey
         default:
             nil
         }
@@ -89,7 +91,7 @@ public enum ProviderConfigEnvironment {
             self.applyBedrockOverrides(base: base, config: config)
         case .deepgram:
             self.applyDeepgramOverrides(base: base, config: config)
-        case .llmproxy, .litellm:
+        case .llmproxy, .litellm, .vibeproxy:
             self.applyAPIKeyAndBaseURLOverrides(base: base, provider: provider, config: config)
         case .azureopenai:
             self.applyAzureOpenAIOverrides(base: base, config: config)
@@ -140,7 +142,7 @@ public enum ProviderConfigEnvironment {
             GroqSettingsReader.apiKeyEnvironmentKey
         case .llmproxy:
             LLMProxySettingsReader.apiKeyEnvironmentKey
-        case .chutes, .poe, .litellm:
+        case .chutes, .poe, .litellm, .vibeproxy:
             self.additionalAPIKeyEnvironmentKey(for: provider)
         default:
             nil
@@ -155,6 +157,8 @@ public enum ProviderConfigEnvironment {
             PoeSettingsReader.apiKeyEnvironmentKey
         case .litellm:
             LiteLLMSettingsReader.apiKeyEnvironmentKey
+        case .vibeproxy:
+            VibeProxySettingsReader.apiKeyEnvironmentKey
         default:
             nil
         }

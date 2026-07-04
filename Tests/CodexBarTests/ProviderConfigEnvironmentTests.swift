@@ -168,6 +168,23 @@ struct ProviderConfigEnvironmentTests {
     }
 
     @Test
+    func `applies VibeProxy config overrides`() {
+        let config = ProviderConfig(
+            id: .vibeproxy,
+            apiKey: "vibeproxy-token",
+            enterpriseHost: "https://mac-mini.tail5665af.ts.net:8318")
+        let env = ProviderConfigEnvironment.applyProviderConfigOverrides(
+            base: [:],
+            provider: .vibeproxy,
+            config: config)
+
+        #expect(env[VibeProxySettingsReader.apiKeyEnvironmentKey] == "vibeproxy-token")
+        #expect(env[VibeProxySettingsReader.baseURLEnvironmentKey] == "https://mac-mini.tail5665af.ts.net:8318")
+        #expect(ProviderTokenResolver.vibeProxyToken(environment: env) == "vibeproxy-token")
+        #expect(VibeProxySettingsReader.baseURL(environment: env)?.host() == "mac-mini.tail5665af.ts.net")
+    }
+
+    @Test
     func `openai config override uses preferred admin key environment`() {
         let config = ProviderConfig(id: .openai, apiKey: "config-openai-token")
         let env = ProviderConfigEnvironment.applyAPIKeyOverride(

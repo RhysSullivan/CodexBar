@@ -54,6 +54,7 @@ public enum UsageProvider: String, CaseIterable, Sendable, Codable {
     case groq
     case llmproxy
     case litellm
+    case vibeproxy
     case deepgram
     case poe
     case chutes
@@ -111,6 +112,7 @@ public enum IconStyle: String, Sendable, CaseIterable {
     case groq
     case llmproxy
     case litellm
+    case vibeproxy
     case deepgram
     case poe
     case chutes
