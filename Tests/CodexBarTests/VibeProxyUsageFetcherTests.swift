@@ -141,6 +141,53 @@ struct VibeProxyUsageFetcherTests {
     }
 
     @Test
+    func `malformed account entries are dropped without losing the pool`() throws {
+        let json = """
+        {
+          "now": "2026-07-04T20:34:07Z",
+          "accounts": [
+            {
+              "provider": "claude",
+              "email": "good-claude@example.com",
+              "ok": true,
+              "fiveHourUtil": 35,
+              "fiveHourResetsAt": "2026-07-05T00:00:00Z",
+              "sevenDayUtil": 20,
+              "sevenDayResetsAt": "2026-07-11T00:00:00Z",
+              "scoped": []
+            },
+            {
+              "provider": "codex",
+              "email": 123,
+              "ok": true,
+              "fiveHourUtil": "high",
+              "sevenDayUtil": 50,
+              "scoped": []
+            },
+            {
+              "provider": "codex",
+              "email": "good-codex@example.com",
+              "ok": true,
+              "fiveHourUtil": 12,
+              "fiveHourResetsAt": "2026-07-05T01:10:00Z",
+              "sevenDayUtil": 40,
+              "sevenDayResetsAt": "2026-07-09T14:00:00Z",
+              "scoped": []
+            }
+          ]
+        }
+        """
+
+        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = parsed.toUsageSnapshot()
+
+        #expect(parsed.accounts.map(\.email) == ["good-claude@example.com", "good-codex@example.com"])
+        #expect(snapshot.identity?.accountEmail == "1 Claude · 1 Codex")
+        #expect(snapshot.primary?.usedPercent == 12)
+        #expect(snapshot.secondary?.usedPercent == 20)
+    }
+
+    @Test
     func `all failed accounts produce unavailable snapshot`() throws {
         let json = """
         {
@@ -175,6 +222,52 @@ struct VibeProxyUsageFetcherTests {
         #expect(snapshot.identity?.accountEmail == "1 Claude · 1 Codex")
         #expect(snapshot.identity?.accountOrganization == "2 unavailable")
         #expect(snapshot.dataConfidence == .unknown)
+    }
+
+    @Test
+    func `failed account with usage data is counted unavailable and contributes no windows`() throws {
+        let json = """
+        {
+          "now": "2026-07-04T20:34:07Z",
+          "accounts": [
+            {
+              "provider": "claude",
+              "email": "failed-with-cache@example.com",
+              "ok": false,
+              "lastError": "refresh failed",
+              "fiveHourUtil": 5,
+              "fiveHourResetsAt": "2026-07-05T00:00:00Z",
+              "sevenDayUtil": 7,
+              "sevenDayResetsAt": "2026-07-11T00:00:00Z",
+              "scoped": [
+                {
+                  "name": "Fable",
+                  "percent": 9,
+                  "resetsAt": "2026-07-11T00:00:00Z"
+                }
+              ]
+            },
+            {
+              "provider": "codex",
+              "email": "ok@example.com",
+              "ok": true,
+              "fiveHourUtil": 42,
+              "sevenDayUtil": 44,
+              "scoped": []
+            }
+          ]
+        }
+        """
+
+        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = parsed.toUsageSnapshot()
+
+        #expect(snapshot.primary?.usedPercent == 42)
+        #expect(snapshot.secondary?.usedPercent == 44)
+        #expect(snapshot.identity?.accountEmail == "1 Claude · 1 Codex")
+        #expect(snapshot.identity?.accountOrganization == "1 unavailable")
+        #expect(snapshot.dataConfidence == .estimated)
+        #expect(snapshot.extraRateWindows?.map(\.title) == ["ok@example.com 5h", "ok@example.com 7d"])
     }
 
     @Test
@@ -252,6 +345,40 @@ struct VibeProxyUsageFetcherTests {
         let routines = try #require(extra.first { $0.title == "scope@example.com · Routines" })
         #expect(routines.window.usedPercent == 18)
         #expect(parsed.updatedAt == Date(timeIntervalSince1970: 123))
+    }
+
+    @Test
+    func `scoped only account is usable through extra windows`() throws {
+        let json = """
+        {
+          "accounts": [
+            {
+              "provider": "claude",
+              "email": "scope-only@example.com",
+              "ok": true,
+              "fiveHourUtil": null,
+              "sevenDayUtil": null,
+              "scoped": [
+                {
+                  "name": "Fable",
+                  "percent": 45,
+                  "resetsAt": "2026-07-11T08:59:59Z"
+                }
+              ]
+            }
+          ]
+        }
+        """
+
+        let parsed = try VibeProxyUsageFetcher._parseSnapshotForTesting(Data(json.utf8))
+        let snapshot = parsed.toUsageSnapshot()
+        let extra = try #require(snapshot.extraRateWindows)
+
+        #expect(snapshot.primary == nil)
+        #expect(snapshot.secondary == nil)
+        #expect(snapshot.identity?.accountOrganization == nil)
+        #expect(snapshot.dataConfidence == .exact)
+        #expect(extra.map(\.title) == ["scope-only@example.com · Fable"])
     }
 
     @Test

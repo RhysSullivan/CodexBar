@@ -46,6 +46,7 @@ public struct VibeProxyUsageSnapshot: Codable, Sendable, Equatable {
         public let sevenDayResetsAt: Date?
         public let scoped: [ScopedLimit]
 
+        /// Scoped-only accounts still surface meaningful per-scope extra windows.
         public var hasUsageData: Bool {
             self.fiveHourUtil != nil || self.sevenDayUtil != nil || !self.scoped.isEmpty
         }
@@ -61,7 +62,7 @@ public struct VibeProxyUsageSnapshot: Codable, Sendable, Equatable {
         let usableAccounts = self.accounts.filter { $0.ok && $0.hasUsageData }
         let primaryAccount = Self.minimumAccount(usableAccounts, value: \.fiveHourUtil)
         let secondaryAccount = Self.minimumAccount(usableAccounts, value: \.sevenDayUtil)
-        let unavailableCount = self.accounts.count(where: { !$0.ok && !$0.hasUsageData })
+        let unavailableCount = self.accounts.count(where: { !$0.ok })
         let staleCount = self.accounts.count(where: \.stale)
 
         // The proxy fails over across pooled accounts, so the lowest utilization is the effective
@@ -229,6 +230,11 @@ public struct VibeProxyUsageSnapshot: Codable, Sendable, Equatable {
 }
 
 private struct VibeProxyPoolUsageResponse: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case now
+        case accounts
+    }
+
     struct Account: Decodable {
         let provider: VibeProxyUsageSnapshot.Account.Provider
         let email: String?
@@ -284,6 +290,20 @@ private struct VibeProxyPoolUsageResponse: Decodable {
 
     let now: Date?
     let accounts: [Account]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.now = try container.decodeIfPresent(Date.self, forKey: .now)
+        self.accounts = try container.decode([FailableAccount].self, forKey: .accounts).compactMap(\.value)
+    }
+
+    private struct FailableAccount: Decodable {
+        let value: Account?
+
+        init(from decoder: Decoder) throws {
+            self.value = try? Account(from: decoder)
+        }
+    }
 }
 
 public struct VibeProxyUsageFetcher: Sendable {
